@@ -1,0 +1,17 @@
+{
+  "name": "chitpasong-booking",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ລະບົບຈອງປີ້ລົດໂດຍສານອອນລາຍ ຂອງ ບໍລິສັດ ຈິດປະສົງ ຍອດນິຍົມ",
+  "type": "module",
+  "main": "server.js",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --no-warnings=ExperimentalWarning server.js",
+    "dev": "node --no-warnings=ExperimentalWarning --watch server.js",
+    "test": "node --no-warnings=ExperimentalWarning --test test/*.test.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}
