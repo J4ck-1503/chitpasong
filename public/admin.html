@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="lo">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>ຈັດການການຈອງ — ຈິດປະສົງ</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Lao:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-weight: 500; white-space: nowrap; }
+    .table-wrap { overflow-x: auto; }
+    .bar { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin-bottom: 16px; }
+    .bar .field { min-width: 160px; }
+    td .btn { min-height: 34px; padding: 4px 10px; font-size: .8rem; margin: 2px 0; }
+    .stats { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+    .stats div { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px; }
+    .stats b { display: block; font-size: 1.2rem; color: var(--jade); }
+  </style>
+</head>
+<body>
+  <header class="topbar"><div class="wrap topbar-inner">
+    <a href="/" class="brand"><img src="/logo.svg" alt="" width="36" height="36"><span><strong>ຈິດປະສົງ ຍອດນິຍົມ</strong><small>ລະບົບຈັດການການຈອງ</small></span></a>
+  </div></header>
+  <main class="view"><div class="wrap" style="padding-top:20px">
+    <form id="login" class="panel narrow">
+      <h2>ເຂົ້າສູ່ລະບົບຜູ້ດູແລ</h2>
+      <div class="field"><label for="key">ລະຫັດຜູ້ດູແລ (ADMIN_KEY)</label><input id="key" type="password" required autocomplete="current-password"></div>
+      <div id="loginErr"></div>
+      <button class="btn btn-primary btn-block" style="margin-top:12px">ເຂົ້າສູ່ລະບົບ</button>
+    </form>
+    <section id="dash" hidden>
+      <div class="bar">
+        <div class="field"><label for="f-date">ວັນເດີນທາງ</label><input id="f-date" type="date"></div>
+        <div class="field"><label for="f-status">ສະຖານະ</label>
+          <select id="f-status"><option value="">ທັງໝົດ</option><option value="pending">ລໍຖ້າຊຳລະ</option><option value="paid">ຊຳລະແລ້ວ</option><option value="cancelled">ຍົກເລີກ</option></select></div>
+        <button class="btn btn-jade" id="reload" type="button">ໂຫຼດໃໝ່</button>
+        <button class="btn btn-ghost" id="logout" type="button">ອອກຈາກລະບົບ</button>
+      </div>
+      <div class="stats" id="stats"></div>
+      <div class="panel table-wrap"><table>
+        <thead><tr><th>ລະຫັດ</th><th>ຖ້ຽວ</th><th>ບ່ອນນັ່ງ</th><th>ຜູ້ໂດຍສານ</th><th>ຊຳລະ</th><th>ລວມ</th><th>ສະຖານະ</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table></div>
+    </section>
+  </div></main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script>
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const kip = (n) => Number(n).toLocaleString('en-US') + ' ກີບ';
+  const ST = { pending: ['ລໍຖ້າຊຳລະ', 'warn'], paid: ['ຊຳລະແລ້ວ', ''], cancelled: ['ຍົກເລີກ', 'bad'] };
+  const PM = { bcel_qr: 'BCEL One', ldb_qr: 'LaoQR', cash: 'ເງິນສົດ' };
+  let key = '';
+  try { key = sessionStorage.getItem('adminKey') || ''; } catch {}
+
+  async function call(path, opts = {}) {
+    const res = await fetch('/api/admin' + path, { ...opts, headers: { 'content-type': 'application/json', 'x-admin-key': key } });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(data.error || 'error'), { status: res.status });
+    return data;
+  }
+  function toast(m) { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3000); }
+
+  async function load() {
+    const p = new URLSearchParams();
+    const d = document.getElementById('f-date').value; const s = document.getElementById('f-status').value;
+    if (d) p.set('date', d); if (s) p.set('status', s);
+    try {
+      const { bookings } = await call('/bookings?' + p);
+      document.getElementById('login').hidden = true; document.getElementById('dash').hidden = false;
+      const active = bookings.filter((x) => x.booking.status !== 'cancelled');
+      document.getElementById('stats').innerHTML =
+        `<div>ການຈອງ<b>${active.length}</b></div><div>ບ່ອນນັ່ງ<b>${active.reduce((n, x) => n + x.booking.seats.length, 0)}</b></div>` +
+        `<div>ລໍຖ້າຊຳລະ<b>${bookings.filter((x) => x.booking.status === 'pending').length}</b></div>` +
+        `<div>ລາຍຮັບ (ຊຳລະແລ້ວ)<b>${kip(bookings.filter((x) => x.booking.status === 'paid').reduce((n, x) => n + x.booking.total, 0))}</b></div>`;
+      document.getElementById('rows').innerHTML = bookings.map(({ booking: b, trip: t }) => `
+        <tr>
+          <td><b>${esc(b.code)}</b><br><small class="muted">${new Date(b.createdAt).toLocaleString('lo-LA')}</small></td>
+          <td>${t ? `${esc(t.from)} → ${esc(t.to)}<br><small class="muted">${esc(b.date)} · ${esc(t.departTime)}</small>` : esc(b.scheduleId)}</td>
+          <td>${b.seats.map(esc).join(', ')}</td>
+          <td>${esc(b.name)}<br><a href="tel:${esc(b.phone)}">${esc(b.phone)}</a>${b.note ? `<br><small class="muted">${esc(b.note)}</small>` : ''}</td>
+          <td>${esc(PM[b.paymentMethod] || b.paymentMethod)}</td>
+          <td>${kip(b.total)}</td>
+          <td><span class="badge ${ST[b.status][1]}">${ST[b.status][0]}</span></td>
+          <td>${b.status === 'pending' ? `<button class="btn btn-jade" data-code="${esc(b.code)}" data-s="paid">ຢືນຢັນຊຳລະ</button><br>` : ''}
+              ${b.status !== 'cancelled' ? `<button class="btn btn-danger" data-code="${esc(b.code)}" data-s="cancelled">ຍົກເລີກ</button>` : ''}</td>
+        </tr>`).join('') || '<tr><td colspan="8" class="muted">ບໍ່ມີການຈອງ</td></tr>';
+    } catch (e) {
+      if (e.status === 401) { document.getElementById('dash').hidden = true; document.getElementById('login').hidden = false; if (key) document.getElementById('loginErr').innerHTML = '<div class="error">ລະຫັດບໍ່ຖືກຕ້ອງ</div>'; }
+      else toast(e.message);
+    }
+  }
+  document.getElementById('login').addEventListener('submit', (e) => {
+    e.preventDefault(); key = document.getElementById('key').value; try { sessionStorage.setItem('adminKey', key); } catch {} load();
+  });
+  document.getElementById('logout').addEventListener('click', () => { key = ''; try { sessionStorage.removeItem('adminKey'); } catch {} location.reload(); });
+  document.getElementById('reload').addEventListener('click', load);
+  document.getElementById('f-date').addEventListener('change', load);
+  document.getElementById('f-status').addEventListener('change', load);
+  document.getElementById('rows').addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-code]'); if (!b) return;
+    if (b.dataset.s === 'cancelled' && b.dataset.confirm !== '1') { b.dataset.confirm = '1'; b.textContent = 'ກົດອີກຄັ້ງ'; return; }
+    try { await call(`/bookings/${encodeURIComponent(b.dataset.code)}/status`, { method: 'POST', body: JSON.stringify({ status: b.dataset.s }) }); toast('ອັບເດດແລ້ວ'); load(); } catch (err) { toast(err.message); }
+  });
+  if (key) load();
+</script>
+</body>
+</html>
